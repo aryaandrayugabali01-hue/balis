@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { hashPassword, verifyPassword } from './password';
 
 type Bindings = {
   DB: D1Database;
@@ -18,27 +19,19 @@ const api = new Hono<Env>();
 
 const newId = () => crypto.randomUUID();
 const encodeHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-const decodeHex = (value: string) => new Uint8Array(value.match(/.{1,2}/g)?.map((part) => Number.parseInt(part, 16)) || []);
 
 async function digest(value: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return encodeHex(new Uint8Array(bytes));
 }
 
-async function hashPassword(password: string, salt = encodeHex(crypto.getRandomValues(new Uint8Array(16)))) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: decodeHex(salt), iterations: 120_000 }, key, 256);
-  return `${salt}.${encodeHex(new Uint8Array(bits))}`;
-}
-
-async function verifyPassword(password: string, stored: string) {
-  const [salt, expected] = stored.split('.');
-  if (!salt || !expected) return false;
-  const actual = (await hashPassword(password, salt)).split('.')[1];
-  if (actual.length !== expected.length) return false;
-  let mismatch = 0;
-  for (let index = 0; index < actual.length; index += 1) mismatch |= actual.charCodeAt(index) ^ expected.charCodeAt(index);
-  return mismatch === 0;
+async function tooMany(db: D1Database, key: string, max: number, minutes: number) {
+  await db.prepare("DELETE FROM auth_attempts WHERE created_at < datetime('now','-1 day')").run();
+  await db.prepare("INSERT INTO auth_attempts (key) VALUES (?)").bind(key).run();
+  const row = await db.prepare(
+    "SELECT COUNT(*) AS total FROM auth_attempts WHERE key=? AND created_at > datetime('now', ?)",
+  ).bind(key, `-${minutes} minutes`).first<{ total: number }>();
+  return Number(row?.total || 0) > max;
 }
 
 function cookieOptions(env: Bindings, requestUrl: string) {
@@ -107,6 +100,10 @@ api.post('/auth/register', async (c) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: 'Alamat email belum benar.' }, 400);
   if (password.length < 8 || password.length > 128) return c.json({ error: 'Kata sandi harus 8–128 karakter.' }, 400);
   if (displayName.length < 2 || displayName.length > 60) return c.json({ error: 'Nama orang tua harus 2–60 karakter.' }, 400);
+  const registrationKey = `register:${await digest(c.req.header('CF-Connecting-IP') || '?')}`;
+  if (await tooMany(c.env.DB, registrationKey, 5, 60)) {
+    return c.json({ error: 'Terlalu banyak percobaan. Coba lagi nanti.' }, 429);
+  }
   const exists = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
   if (exists) return c.json({ error: 'Email sudah terdaftar. Silakan masuk.' }, 409);
   const id = newId();
@@ -129,9 +126,14 @@ api.post('/auth/login', async (c) => {
   const body = await safeJson<{ email?: string; password?: string }>(c.req.raw);
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
+  const loginKey = `login:${await digest(`${c.req.header('CF-Connecting-IP') || '?'}|${email}`)}`;
+  if (await tooMany(c.env.DB, loginKey, 5, 15)) {
+    return c.json({ error: 'Terlalu banyak percobaan. Coba lagi nanti.' }, 429);
+  }
   const row = await c.env.DB.prepare('SELECT id,email,password_hash,display_name,role FROM users WHERE email = ?')
     .bind(email).first<{ id: string; email: string; password_hash: string; display_name: string; role: 'parent' | 'admin' }>();
   if (!row || !(await verifyPassword(password, row.password_hash))) return c.json({ error: 'Email atau kata sandi tidak cocok.' }, 401);
+  await c.env.DB.prepare('DELETE FROM auth_attempts WHERE key = ?').bind(loginKey).run();
   const token = encodeHex(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = await digest(token);
   const days = Math.max(1, Number.parseInt(c.env.SESSION_TTL_DAYS || '30', 10) || 30);
@@ -289,7 +291,7 @@ app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) return c.json({ error: 'Endpoint tidak ditemukan.' }, 404);
   if (c.req.method === 'GET' || c.req.method === 'HEAD') {
     const path = c.req.path;
-    if (/\\.(js|css)$/.test(path)) {
+    if (/\.(js|css)$/.test(path)) {
       const compressedUrl = new URL(`${path}.gz`, c.req.url);
       const compressed = await c.env.ASSETS.fetch(new Request(compressedUrl, {
         method: 'GET',

@@ -311,13 +311,16 @@ function GameModal({ game, onClose, onComplete }: { game: typeof games[number]; 
   const [selected, setSelected] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<'correct' | 'retry' | null>(null);
   const [done, setDone] = useState(false);
+  const [catchLevel, setCatchLevel] = useState(1);
   const [colorChoice, setColorChoice] = useState('ungu');
   const [matchPicture, setMatchPicture] = useState('');
   const [writingAttempt, setWritingAttempt] = useState<{ target: string; score: number; strokes: number[][][] } | null>(null);
   const target = game.kind === 'syllable' ? 'BUKU' : game.kind === 'sentence' ? 'IBU MEMASAK' : game.kind === 'missing' ? 'BOLA' : game.kind === 'build' ? 'BOLA' : game.kind === 'trace' ? 'A' : game.kind === 'draw' ? 'B' : game.kind === 'wordwrite' ? 'SAPI' : game.kind === 'catch' ? 'B' : game.kind === 'find' ? 'A' : 'BOLA';
-  const options = game.kind === 'listen' ? ['📘 BUKU','⚽ BOLA','👕 BAJU'] : game.kind === 'match' ? ['📘 BUKU','⚽ BOLA','🍚 NASI'] : game.kind === 'find' ? ['M','A','B','S','O','D'] : game.kind === 'catch' ? ['B','D','R','P','S','A'] : game.kind === 'missing' ? ['O','P','K','M'] : game.kind === 'build' ? ['B','O','L','A','E','U'] : game.kind === 'syllable' ? ['BU','KU','BO','LA'] : game.kind === 'sentence' ? ['MEMASAK','IBU','SUSU','ADIK'] : ['merah','biru','kuning','ungu'];
+  const catchTargets = ['A', 'B', 'M'];
+  const activeTarget = game.kind === 'catch' ? catchTargets[catchLevel - 1] : target;
+  const options = game.kind === 'listen' ? ['📘 BUKU','⚽ BOLA','👕 BAJU'] : game.kind === 'match' ? ['📘 BUKU','⚽ BOLA','🍚 NASI'] : game.kind === 'find' ? ['M','A','B','S','O','D'] : game.kind === 'catch' ? (catchLevel === 1 ? ['A','I','U','B','M','S'] : catchLevel === 2 ? ['B','D','P','M','S','A'] : ['M','N','W','B','A','S']) : game.kind === 'missing' ? ['O','P','K','M'] : game.kind === 'build' ? ['B','O','L','A','E','U'] : game.kind === 'syllable' ? ['BU','KU','BO','LA'] : game.kind === 'sentence' ? ['MEMASAK','IBU','SUSU','ADIK'] : ['merah','biru','kuning','ungu'];
   const skill: SkillKey = game.pillar === 'tulis' ? (game.kind === 'wordwrite' ? 'writeWords' : game.kind === 'trace' || game.kind === 'draw' ? 'writeLetters' : 'motor') : game.kind === 'syllable' ? 'syllables' : game.kind === 'listen' || game.kind === 'find' || game.kind === 'catch' ? 'letters' : game.kind === 'sentence' ? 'sentences' : 'words';
-  const instruction = game.kind === 'listen' ? 'Dengarkan kata BOLA, lalu pilih gambar yang cocok.' : game.kind === 'find' ? 'Piko mencari huruf A. Sentuh huruf A, ya!' : game.kind === 'catch' ? 'Tangkap huruf B di antara teman-temannya!' : game.kind === 'match' ? 'Temukan gambar yang cocok dengan kata BOLA.' : game.kind === 'syllable' ? 'Susun BU lalu KU untuk membentuk BUKU.' : game.kind === 'build' ? 'Pilih huruf berurutan untuk membentuk BOLA.' : game.kind === 'missing' ? 'Kata ini B_LA. Huruf apa yang hilang?' : game.kind === 'sentence' ? 'Susun kata IBU lalu MEMASAK.' : game.kind === 'trace' ? 'Ikuti jejak huruf A dengan jarimu.' : game.kind === 'draw' ? 'Coba buat bentuk huruf B dengan jarimu.' : game.kind === 'wordwrite' ? 'Tulis huruf awal dari kata SAPI. Mulai dengan huruf S.' : 'Pilih warna kesukaanmu untuk menghias huruf!';
+  const instruction = game.kind === 'catch' ? `Tangkap huruf ${activeTarget} di antara teman-temannya. Tingkat ${catchLevel} dari 3.` : game.kind === 'listen' ? 'Dengarkan kata BOLA, lalu pilih gambar yang cocok.' : game.kind === 'find' ? 'Piko mencari huruf A. Sentuh huruf A, ya!' : game.kind === 'match' ? 'Temukan gambar yang cocok dengan kata BOLA.' : game.kind === 'syllable' ? 'Susun BU lalu KU untuk membentuk BUKU.' : game.kind === 'build' ? 'Pilih huruf berurutan untuk membentuk BOLA.' : game.kind === 'missing' ? 'Kata ini B_LA. Huruf apa yang hilang?' : game.kind === 'sentence' ? 'Susun kata IBU lalu MEMASAK.' : game.kind === 'trace' ? 'Ikuti jejak huruf A dengan jarimu.' : game.kind === 'draw' ? 'Coba buat bentuk huruf B dengan jarimu.' : game.kind === 'wordwrite' ? 'Tulis huruf awal dari kata SAPI. Mulai dengan huruf S.' : 'Pilih warna kesukaanmu untuk menghias huruf!';
   const isOrder = game.kind === 'build' || game.kind === 'syllable' || game.kind === 'sentence';
   function check(value?: string) {
     const next = value ? [...selected, value] : selected;
@@ -325,13 +328,21 @@ function GameModal({ game, onClose, onComplete }: { game: typeof games[number]; 
     let correct = false;
     if (game.kind === 'listen') correct = value === '⚽ BOLA';
     else if (game.kind === 'match') correct = matchPicture === '⚽' && value === 'BOLA';
-    else if (game.kind === 'find' || game.kind === 'catch') correct = value === target;
+    else if (game.kind === 'find' || game.kind === 'catch') correct = value === activeTarget;
     else if (game.kind === 'missing') correct = value === 'O';
     else if (game.kind === 'build') correct = next.join('') === 'BOLA' && next.length === 4;
     else if (game.kind === 'syllable') correct = next.join('-') === 'BU-KU' && next.length === 2;
     else if (game.kind === 'sentence') correct = next.join(' ') === 'IBU MEMASAK' && next.length === 2;
     else if (game.kind === 'color') { setColorChoice(value || 'ungu'); correct = Boolean(value); }
-    if (correct) { setFeedback('correct'); setTimeout(() => setDone(true), 750); }
+    if (correct) {
+      setFeedback('correct');
+      if (game.kind === 'catch') {
+        window.setTimeout(() => {
+          if (catchLevel >= 3) setDone(true);
+          else { setCatchLevel((level) => level + 1); setSelected([]); setFeedback(null); }
+        }, 750);
+      } else window.setTimeout(() => setDone(true), 750);
+    }
     else if (!isOrder && game.kind !== 'color') setFeedback('retry');
     else if (isOrder && next.length >= (game.kind === 'sentence' ? 2 : game.kind === 'syllable' ? 2 : 4)) { setFeedback('retry'); setSelected([]); }
     else setFeedback(null);
@@ -344,8 +355,9 @@ function GameModal({ game, onClose, onComplete }: { game: typeof games[number]; 
   const writingGame = game.kind === 'trace' || game.kind === 'draw' || game.kind === 'wordwrite';
   return <div className="modal-backdrop game-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><div className="game-modal" role="dialog" aria-modal="true" aria-label={game.title}>
     <div className="game-modal-head"><div className="game-modal-title"><IconTile emoji={game.emoji} color={game.color}/><div><span className="eyebrow">MISI SERU</span><b>{game.title}</b></div></div><button className="modal-close" onClick={onClose} aria-label="Tutup permainan"><X size={20}/></button></div>
-    <div className="game-progress-line"><span style={{ width: done ? '100%' : feedback === 'correct' ? '80%' : '38%' }}/></div>
+    <div className="game-progress-line"><span style={{ width: done ? '100%' : game.kind === 'catch' ? `${Math.round(((catchLevel - 1 + (feedback === 'correct' ? 1 : 0)) / 3) * 100)}%` : feedback === 'correct' ? '80%' : '38%' }}/></div>
     {!done ? <><div className="game-instruction"><span className="piko-mini">🐻</span><div><b>{instruction}</b><button onClick={() => speak(instruction)}><Volume2 size={15}/> Dengarkan</button></div></div>
+      {game.kind === 'catch' && <div className="catch-level-indicator" role="status">TINGKAT {catchLevel} / 3</div>}
       {writingGame ? (
         <div className="game-writing">
           <WritingCanvas target={game.kind === 'wordwrite' ? 'S' : target} onComplete={(attempt) => {

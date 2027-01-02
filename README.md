@@ -48,20 +48,28 @@ Buka URL lokal Vite yang ditampilkan di terminal. Migrasi D1 lokal tidak menguba
 ## Verifikasi
 
 ```bash
+npm ci
 npm run typecheck
 npm test
 npm run build
+npm run verify:build
 ```
 
-GitHub Actions menjalankan tiga pemeriksaan yang sama setiap push dan pull request ke `main`.
+GitHub Actions menjalankan typecheck, unit test, build verification, API smoke tests, dan visual layout regression pada Android 360×800, Android 390×844, tablet, serta desktop. Visual job merekam screenshot artefak dan memeriksa overflow, ilustrasi Piko, tinggi tombol utama, dan modal.
 
 ## Konfigurasi deployment Cloudflare
 
-1. Buat database D1 bernama `balis-db` dan isi UUID-nya ke `wrangler.jsonc`.
-2. Terapkan schema ke environment yang dimaksud: `npm run db:remote`.
-3. Atur variable/secret Worker di Cloudflare, kemudian jalankan `npm run deploy` setelah CI dan environment lolos pemeriksaan.
+- Pages project: `balis`; production branch: `main`; build output: `dist/client` dengan `_worker.js` untuk Advanced Mode.
+- Worker source of truth: `worker/index.ts`. File `dist/client/_worker.js` dibuat otomatis oleh proses build dan bukan implementasi sumber kedua.
+- Preview Pages menggunakan D1 staging `balis-staging-db`; production tetap menggunakan D1 `balis-db`.
+- Branch `balis-assets` adalah snapshot aset hasil build generasi sebelumnya. Ia bukan sumber kode aplikasi, API, atau Worker; pipeline baru tidak menerbitkan aplikasi ke branch tersebut. Branch historis dipertahankan sementara sebagai arsip.
+- CI membutuhkan repository secret `CLOUDFLARE_API_TOKEN` dengan hak Pages deployment dan D1 edit pada akun `zaindodi`.
+- Pipeline membangun satu artefak, menguji artefak lokal, mengirim artefak yang sama ke Preview, lalu menguji API, autentikasi staging dan visual Admin.
+- Production release hanya berjalan dari `main` lewat `workflow_dispatch` dengan konfirmasi eksplisit, backup D1 tervalidasi, pemeriksaan kompatibilitas skema, serta GitHub Environment `production`.
+- Untuk proteksi tambahan, set required reviewers pada GitHub Environment `production` dan required status checks pada branch `main`. Status konfigurasi proteksi branch perlu diverifikasi di GitHub Settings karena koneksi audit tidak memiliki akses membaca/mengubah branch protection.
+- Rincian migrasi dan adopsi baseline produksi ada di `docs/MIGRATIONS.md`. Jangan replay migrasi `0001_init.sql` pada D1 produksi yang sudah berisi tabel aplikasi.
 
-`APP_ENV=production` telah dikonfigurasi di `wrangler.jsonc`. `SESSION_TTL_DAYS` opsional dan default-nya 30 hari. Tidak ada kredensial payment gateway pada frontend atau `.env.example`.
+`SESSION_TTL_DAYS` opsional dan default-nya 30 hari. Tidak ada kredensial payment gateway pada frontend atau `.env.example`.
 
 ### Menjadikan akun pertama sebagai admin
 

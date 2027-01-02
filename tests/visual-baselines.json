@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "viewports": {
+    "android-360": {"width":360,"height":800,"mobile":true},
+    "android-390": {"width":390,"height":844,"mobile":true},
+    "tablet": {"width":820,"height":1180,"mobile":false},
+    "desktop": {"width":1280,"height":900,"mobile":false}
+  },
+  "thresholds": {
+    "maxHorizontalOverflowPx": 0,
+    "minPrimaryActionHeightPx": 44,
+    "minPikoWidthPx": 100,
+    "maxModalOutsideViewportPx": 0
+  }
+}

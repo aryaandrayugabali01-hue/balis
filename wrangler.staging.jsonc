@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "balis-staging-migrations",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-30",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "balis-staging-db",
+      "database_id": "c73d5824-369b-4653-8e13-78c8817d8422",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
